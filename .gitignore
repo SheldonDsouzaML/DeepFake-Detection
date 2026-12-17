@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Data and model artefacts
+data/
+datasets/
+checkpoints/
+weights/
+*.pt
+*.pth
+*.onnx
+*.safetensors
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.jpg
+*.jpeg
+*.png
+*.webp
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
