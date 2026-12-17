@@ -6,13 +6,13 @@ Research and public awareness support. Not proof of authenticity.
 ## Training data
 - Dataset/version:
 - Licence/terms:
-- Number of source images/videos:
+- Source images/videos:
 - Label definitions:
 
 ## Evaluation data
 - In-domain test:
 - Cross-dataset test:
-- Identity/source separation:
+- Source/identity separation:
 
 ## Metrics
 - AUROC:
@@ -26,8 +26,8 @@ Research and public awareness support. Not proof of authenticity.
 - Unseen generators/manipulations:
 - Compression/resizing:
 - Low resolution:
-- Demographic/content coverage:
-- Other failure modes:
+- Data coverage:
+- Failure modes:
 
 ## Reproducibility
 - Code commit:

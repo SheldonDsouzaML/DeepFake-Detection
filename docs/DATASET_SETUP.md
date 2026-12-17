@@ -1,43 +1,28 @@
 # Dataset setup
 
-Do not upload datasets to this repository. Dataset distribution may be restricted and media can contain personal data.
+Do not upload datasets to GitHub. Distribution may be restricted and media may contain personal data.
 
-## Recommended initial sequence
+Suggested sequence:
+1. FaceForensics++ for an initial video face-manipulation baseline; follow access terms.
+2. GenImage for AI-generated image detection.
+3. DFDC or Celeb-DF for independent video evaluation.
 
-1. Start with a small subset of FaceForensics++ for the video face-manipulation baseline, after accepting and following its access terms.
-2. Use GenImage for the AI-generated image detection task.
-3. Add DFDC or Celeb-DF for independent video evaluation after the first baseline works.
-4. Record dataset version, source URL, licence/terms, checksum and acquisition date in your experiment notes.
-
-## Local layout
-
-Create this layout on your machine:
+Local layout:
 
 ```text
 data/
-  raw/
-    genimage/
-    faceforensics/
-    dfdc/
-  processed/
-    images/
-    video_frames/
-  manifests/
-    image_manifest.csv
-    video_manifest.csv
-    splits/
+  raw/genimage/
+  raw/faceforensics/
+  raw/dfdc/
+  processed/images/
+  processed/video_frames/
+  manifests/image_manifest.csv
+  manifests/video_manifest.csv
+  manifests/splits/
 ```
 
-The `data/` folder is ignored by Git.
+Image manifest fields: sample_id,path,label,source_dataset,source_id,split,width,height.
 
-## Manifest fields
+Video manifest fields: sample_id,path,label,source_dataset,source_video_id,identity_id,split,duration_seconds.
 
-Image manifest: `sample_id,path,label,source_dataset,source_id,split,width,height`
-
-Video manifest: `sample_id,path,label,source_dataset,source_video_id,identity_id,split,duration_seconds`
-
-Use labels consistently and document what "real" and "fake" mean for each dataset. Never mix dataset-specific labels without checking their definitions.
-
-## Leakage prevention
-
-Split by original video/source and identity before extracting frames. All frames derived from one source video must remain in a single split. Do not create a random frame-level split.
+Split by source video and identity before extracting frames. All frames from one video must remain in one split. Record dataset version, source, licence, label definitions and acquisition date.
