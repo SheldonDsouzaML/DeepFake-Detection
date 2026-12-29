@@ -84,8 +84,8 @@ class DetectraOnnxDetector:
                 raise RuntimeError("The ONNX model returned an invalid scalar logit.")
             logit = float(raw[0])
             score = float(1.0 / (1.0 + np.exp(-np.clip(logit, -80.0, 80.0))))
-            threshold = settings.image_min_score
-            prediction = "manipulated" if score >= threshold else "real"
+            threshold = settings.detectra_threshold
+            prediction = "ai_generated" if score >= threshold else "real"
             return DetectorResult(
                 status="completed",
                 prediction=prediction,
