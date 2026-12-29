@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from scripts.evaluate_detectra_hf import LABELS, resolve_label
+from scripts.evaluate_detectra_hf import resolve_label
 
 
 @pytest.mark.parametrize(
