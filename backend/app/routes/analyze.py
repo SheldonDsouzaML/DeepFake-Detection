@@ -3,7 +3,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from backend.app.config import settings
 from backend.app.schemas import AnalysisResponse, EvidenceFrame
@@ -47,9 +47,9 @@ async def analyze_image(file: UploadFile = REQUIRED_UPLOAD):
     try:
         validate_image(BytesIO(content))
         with Image.open(BytesIO(content)) as source:
-            image = source.convert("RGB")
+            image = ImageOps.exif_transpose(source).convert("RGB")
             image.load()
-    except (MediaValidationError, UnidentifiedImageError, OSError) as exc:
+    except (MediaValidationError, UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         detail = str(exc) if isinstance(exc, MediaValidationError) else "Unable to decode image."
         raise HTTPException(status_code=422, detail=detail) from exc
 
@@ -84,7 +84,8 @@ async def analyze_video(file: UploadFile = REQUIRED_UPLOAD):
 
     temporary = write_upload_to_temp(await read_limited(file), suffix)
     try:
-        frames = sample_video_frames(
+        frames = await run_in_threadpool(
+            sample_video_frames,
             temporary,
             settings.video_sample_fps,
             settings.video_max_frames,
@@ -96,8 +97,8 @@ async def analyze_video(file: UploadFile = REQUIRED_UPLOAD):
         temporary.unlink(missing_ok=True)
 
     evidence = [
-        EvidenceFrame(timestamp_seconds=timestamp, frame_index=index)
-        for index, (timestamp, _) in enumerate(frames)
+        EvidenceFrame(timestamp_seconds=frame.timestamp_seconds, frame_index=frame.frame_index)
+        for frame in frames
     ]
     return AnalysisResponse(
         status="model_not_configured",
