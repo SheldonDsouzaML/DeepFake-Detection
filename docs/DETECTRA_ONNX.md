@@ -76,3 +76,26 @@ Use `--limit 8` only for a smoke test of the pipeline. Do not report metrics
 from a limited sample as model performance. Select the operating threshold on
 validation data, then evaluate once on the untouched test set. For cross-dataset
 claims, create and report a separate dataset-level holdout.
+
+### Docker Compose deployment
+
+For the Compose-based API, put these values in the repository-root `.env`
+file after downloading and verifying the model:
+
+```dotenv
+INSTALL_ONNX=true
+IMAGE_DETECTOR_BACKEND=detectra_onnx
+IMAGE_MODEL_PATH=/app/models/detectra-v3.onnx
+DETECTRA_THRESHOLD=0.65
+```
+
+Then rebuild the API image and start the stack:
+
+```bash
+docker compose up --build -d
+docker compose logs -f api
+```
+
+The repository's `models/` directory is mounted read-only at `/app/models`.
+The optional runtime is installed at image build time; changing
+`INSTALL_ONNX` requires rebuilding the API image.
