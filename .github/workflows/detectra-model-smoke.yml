@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - feature/onnx-image-detector
+      - feature/huggingface-streaming-evaluation
   pull_request:
     branches:
       - feature/api-hardening
+      - feature/onnx-image-detector
     paths:
       - "backend/app/services/onnx_detector.py"
       - "scripts/evaluate_detectra.py"
@@ -35,7 +37,8 @@ jobs:
           cache: pip
 
       - name: Install ONNX Runtime and project dependencies
-        run: python -m pip install -e ".[onnx,dev,huggingface]"
+        run: |
+          python -m pip install -e ".[onnx,dev,huggingface]"
           python -m pytest tests/test_evaluate_detectra_hf.py tests/test_evaluation.py
           python -m ruff check scripts/evaluate_detectra_hf.py tests/test_evaluate_detectra_hf.py
 
