@@ -115,5 +115,31 @@ class PretrainedImageDetector:
             )
 
 
-# One lazy detector instance per API process; model weights are not loaded at import time.
-detector = PretrainedImageDetector()
+class ImageDetectorRouter:
+    """Select an explicitly configured image detector without conflating tasks."""
+
+    def __init__(self) -> None:
+        self._transformers = PretrainedImageDetector()
+        self._onnx = None
+
+    def predict_image(self, image: Image.Image) -> DetectorResult:
+        backend = settings.image_detector_backend.strip().casefold()
+        if backend == "transformers":
+            return self._transformers.predict_image(image)
+        if backend == "detectra_onnx":
+            if self._onnx is None:
+                from backend.app.services.onnx_detector import DetectraOnnxDetector
+
+                self._onnx = DetectraOnnxDetector()
+            return self._onnx.predict_image(image)
+        return DetectorResult(
+            status="model_not_configured",
+            message=(
+                f"Unsupported IMAGE_DETECTOR_BACKEND={backend!r}. "
+                "Choose 'transformers' or 'detectra_onnx'."
+            ),
+        )
+
+
+# One lazy router per API process; model weights are not loaded at import time.
+detector = ImageDetectorRouter()
