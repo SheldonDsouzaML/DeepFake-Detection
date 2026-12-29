@@ -113,7 +113,7 @@ export default function App() {
   }
 
   const prediction = result?.prediction;
-  const predictionText = prediction === "real" ? "Likely authentic" : prediction === "manipulated" ? "Potentially manipulated" : prediction === "uncertain" ? "Uncertain" : "No prediction";
+  const predictionText = prediction === "real" ? "Likely authentic" : prediction === "manipulated" ? "Potentially manipulated" : prediction === "ai_generated" ? "Likely AI-generated" : prediction === "uncertain" ? "Uncertain" : "No prediction";
   const percent = typeof result?.score === "number" ? Math.round(result.score * 100) : null;
 
   return (
