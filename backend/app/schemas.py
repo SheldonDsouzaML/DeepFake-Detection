@@ -10,10 +10,16 @@ class EvidenceFrame(BaseModel):
 
 
 class AnalysisResponse(BaseModel):
-    status: Literal["model_not_configured", "completed", "insufficient_evidence"]
+    status: Literal[
+        "model_not_configured",
+        "model_unavailable",
+        "completed",
+        "insufficient_evidence",
+    ]
     media_type: Literal["image", "video"]
     message: str
-    prediction: Literal["real", "manipulated", "uncertain", "not_available"] = "not_available"
+    prediction: Literal["real", "manipulated", "ai_generated", "uncertain", "not_available"] = "not_available"
+    # This is the model's raw class score, not a calibrated probability of authenticity.
     score: float | None = Field(default=None, ge=0, le=1)
     model_version: str | None = None
     evidence: list[EvidenceFrame] = Field(default_factory=list)

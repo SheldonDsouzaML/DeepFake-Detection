@@ -1,0 +1,143 @@
+name: Detectra ONNX model smoke test
+
+on:
+  push:
+    branches:
+      - feature/onnx-image-detector
+      - feature/huggingface-streaming-evaluation
+  pull_request:
+    branches:
+      - feature/api-hardening
+      - feature/onnx-image-detector
+    paths:
+      - "backend/app/services/onnx_detector.py"
+      - "scripts/evaluate_detectra.py"
+      - "scripts/evaluate_detectra_hf.py"
+      - "tests/test_evaluate_detectra_hf.py"
+      - "docs/HUGGINGFACE_STREAMING_EVALUATION.md"
+      - "pyproject.toml"
+      - ".github/workflows/detectra-model-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  real-model-cpu-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install ONNX Runtime and project dependencies
+        run: |
+          python -m pip install -e ".[onnx,dev,huggingface]"
+          python -m pytest
+          python -m ruff check backend tests scripts/evaluate_detectra_hf.py tests/test_evaluate_detectra_hf.py
+
+      - name: Inspect streamable GenImage subset metadata
+        run: |
+          python scripts/evaluate_detectra_hf.py \
+            --dataset-id naatee/genimage-subset-9 \
+            --config tiny \
+            --split test \
+            --inspect-only
+
+      - name: Download pinned Detectra model
+        run: |
+          mkdir -p models
+          curl --fail --location --retry 3 \
+            "https://huggingface.co/TensorFold/detectra-v1/resolve/d8709d3c39aa69ab862748badce0d4a06e90bf4c/model.onnx" \
+            --output models/detectra-v3.onnx
+          echo "1414b9aafaa01a644ed706224973f09b53a1388282104409862df9893b1b962b  models/detectra-v3.onnx" | sha256sum --check -
+
+      - name: Run streamed GenImage end-to-end smoke evaluation
+        run: |
+          python scripts/evaluate_detectra_hf.py \
+            --dataset-id naatee/genimage-subset-9 \
+            --config tiny \
+            --split test \
+            --integer-label-map 0=real,1=fake \
+            --model models/detectra-v3.onnx \
+            --max-per-class 4 \
+            --shuffle-buffer 64 \
+            --output /tmp/genimage-stream-smoke.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("/tmp/genimage-stream-smoke.json").read_text())
+          assert report["sample_count"] == 8
+          assert report["class_counts"] == {"authentic": 4, "ai_generated": 4}
+          assert report["streaming"] is True
+          print({
+              "streamed_samples": report["sample_count"],
+              "class_counts": report["class_counts"],
+              "metrics_present": bool(report["metrics"]),
+              "note": "Integration smoke only; not a publishable benchmark.",
+          })
+          PY
+
+      - name: Validate real model graph and execute CPU inference
+        env:
+          IMAGE_MODEL_PATH: models/detectra-v3.onnx
+          IMAGE_DETECTOR_BACKEND: detectra_onnx
+        run: |
+          python - <<'PY'
+          import numpy as np
+          import onnxruntime as ort
+          from PIL import Image
+
+          from backend.app.services.onnx_detector import (
+              IMAGE_SIZE,
+              DetectraOnnxDetector,
+              preprocess_image,
+          )
+
+          model_path = "models/detectra-v3.onnx"
+          session = ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
+          inputs, outputs = session.get_inputs(), session.get_outputs()
+          assert len(inputs) == 1 and len(outputs) == 1
+          assert inputs[0].name == "pixel_values"
+          assert outputs[0].name == "logit"
+          assert inputs[0].shape == [1, 3, IMAGE_SIZE, IMAGE_SIZE]
+          assert outputs[0].shape == [1, 1]
+
+          detector = DetectraOnnxDetector(session=session)
+          fixtures = [
+              Image.new("RGB", (640, 480), (255, 255, 255)),
+              Image.new("RGB", (480, 640), (0, 0, 0)),
+              Image.new("RGB", (512, 512), (127, 80, 200)),
+          ]
+          scores = []
+          for image in fixtures:
+              tensor = preprocess_image(image)
+              assert tensor.shape == (1, 3, IMAGE_SIZE, IMAGE_SIZE)
+              assert tensor.dtype == np.float32
+              assert np.isfinite(tensor).all()
+              result = detector.predict_image(image)
+              assert result.status == "completed", result.message
+              assert result.prediction in {"real", "ai_generated"}
+              assert result.score is not None and np.isfinite(result.score)
+              assert 0.0 <= result.score <= 1.0
+              scores.append(result.score)
+
+          repeat = detector.predict_image(fixtures[0])
+          assert repeat.status == "completed"
+          assert abs(repeat.score - scores[0]) < 1e-6
+          print({
+              "runtime": "ONNX Runtime CPU",
+              "model_graph": "valid",
+              "fixture_inferences": len(scores),
+              "scores_finite": True,
+              "deterministic_repeat": True,
+              "note": "Synthetic fixtures validate execution only, not model accuracy.",
+          })
+          PY
