@@ -42,7 +42,7 @@ Docker provides a consistent CPU-first environment across Windows, macOS and Lin
 docker compose up --build
 ```
 
-Open http://localhost:8000/docs. Stop with `docker compose down`. See [Docker setup](docs/DOCKER_SETUP.md) for configuration and troubleshooting.
+Open the web app at http://localhost:5173 and API docs at http://localhost:8000/docs. Stop with `docker compose down`. See [Docker setup](docs/DOCKER_SETUP.md) and [web application setup](docs/WEB_APPLICATION.md) for configuration and troubleshooting.
 
 The default Docker image contains the lightweight API only. For a deployment image that includes the optional PyTorch/Transformers runtime, build with:
 
@@ -52,7 +52,7 @@ docker build --build-arg INSTALL_INFERENCE=true -t deeptrace-ai-inference .
 
 A model ID and its exact output-label mapping must also be configured on the inference host. Do not enable an unreviewed checkpoint.
 
-## Research datasets
+## Web application\n\nA responsive React + Vite interface is included in `frontend/`. For local development and Docker instructions, see [Web application setup](docs/WEB_APPLICATION.md). The interface connects to the API and clearly reports when a detector is not configured.\n\n## Research datasets
 
 Review terms, access restrictions and privacy requirements before use:
 
