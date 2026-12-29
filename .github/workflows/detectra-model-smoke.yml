@@ -39,8 +39,16 @@ jobs:
       - name: Install ONNX Runtime and project dependencies
         run: |
           python -m pip install -e ".[onnx,dev,huggingface]"
-          python -m pytest tests/test_evaluate_detectra_hf.py tests/test_evaluation.py
-          python -m ruff check scripts/evaluate_detectra_hf.py tests/test_evaluate_detectra_hf.py
+          python -m pytest
+          python -m ruff check backend tests scripts
+
+      - name: Inspect streamable GenImage subset metadata
+        run: |
+          python scripts/evaluate_detectra_hf.py \
+            --dataset-id naatee/genimage-subset-9 \
+            --config tiny \
+            --split test \
+            --inspect-only
 
       - name: Download pinned Detectra model
         run: |
