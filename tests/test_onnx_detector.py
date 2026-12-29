@@ -2,10 +2,10 @@ import numpy as np
 from PIL import Image
 
 from backend.app.services.onnx_detector import (
-    DetectraOnnxDetector,
     IMAGE_SIZE,
     MODEL_ID,
     MODEL_REVISION,
+    DetectraOnnxDetector,
     preprocess_image,
 )
 
