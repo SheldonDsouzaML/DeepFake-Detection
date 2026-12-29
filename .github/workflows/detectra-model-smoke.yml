@@ -58,6 +58,33 @@ jobs:
             --output models/detectra-v3.onnx
           echo "1414b9aafaa01a644ed706224973f09b53a1388282104409862df9893b1b962b  models/detectra-v3.onnx" | sha256sum --check -
 
+      - name: Run streamed GenImage end-to-end smoke evaluation
+        run: |
+          python scripts/evaluate_detectra_hf.py \
+            --dataset-id naatee/genimage-subset-9 \
+            --config tiny \
+            --split test \
+            --integer-label-map 0=real,1=fake \
+            --model models/detectra-v3.onnx \
+            --max-per-class 4 \
+            --shuffle-buffer 64 \
+            --output /tmp/genimage-stream-smoke.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("/tmp/genimage-stream-smoke.json").read_text())
+          assert report["sample_count"] == 8
+          assert report["class_counts"] == {"authentic": 4, "ai_generated": 4}
+          assert report["streaming"] is True
+          print({
+              "streamed_samples": report["sample_count"],
+              "class_counts": report["class_counts"],
+              "metrics_present": bool(report["metrics"]),
+              "note": "Integration smoke only; not a publishable benchmark.",
+          })
+          PY
+
       - name: Validate real model graph and execute CPU inference
         env:
           IMAGE_MODEL_PATH: models/detectra-v3.onnx
