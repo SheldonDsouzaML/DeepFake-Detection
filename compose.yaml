@@ -20,8 +20,6 @@ services:
     volumes:
       - ./data:/app/data
       - ./models:/app/models:ro
-    volumes:
-      - ./data:/app/data
     restart: unless-stopped
 
   web:
