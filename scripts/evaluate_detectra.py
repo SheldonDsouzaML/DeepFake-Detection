@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 from backend.app.services.dataset_manifest import (
     ManifestValidationError,
@@ -93,7 +93,8 @@ def main() -> int:
             if not image_path.is_file():
                 raise FileNotFoundError(f"Missing image for {row['sample_id']}: {image_path}")
             with Image.open(image_path) as source:
-                tensor = preprocess_image(source)
+                image = ImageOps.exif_transpose(source)
+                tensor = preprocess_image(image)
             raw = np.asarray(
                 session.run(["logit"], {"pixel_values": tensor})[0],
                 dtype=np.float32,
@@ -131,7 +132,7 @@ def main() -> int:
             )
         )
         return 0
-    except (OSError, ValueError, ManifestValidationError) as exc:
+    except (OSError, ValueError, ImportError, ManifestValidationError) as exc:
         print(f"Detectra evaluation failed: {exc}", file=sys.stderr)
         return 2
 
