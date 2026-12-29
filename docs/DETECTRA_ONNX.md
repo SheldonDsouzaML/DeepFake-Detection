@@ -1,0 +1,52 @@
+# Detectra v3 ONNX image detector
+
+DeepTrace AI has an opt-in adapter for **AI-generated image detection** using
+[TensorFold/detectra-v1](https://huggingface.co/TensorFold/detectra-v1). The
+model card identifies an MIT licence and a ViT-S/16 classifier with a single
+ONNX input named `pixel_values` (1×3×384×384) and output named `logit`
+(1×1). Its documented preprocessing is shortest edge 440 px, bilinear resize,
+384 px center crop, [0,1] scaling and ImageNet normalization.
+
+The adapter pins the model card's v3 commit and records the published SHA-256
+for reproducible acquisition. The publisher reports held-out balanced accuracy
+of 97.0% on WildRF-test and 99.4% on its modern-generator evaluation. These are
+**publisher-reported results**, not results independently reproduced by
+DeepTrace AI. Do not present them as our benchmark.
+
+## Download model artifact
+
+Run on the inference host, not during API startup:
+
+```bash
+mkdir -p models
+curl -L --fail --retry 3 \
+  https://huggingface.co/TensorFold/detectra-v1/resolve/d8709d3c39aa69ab862748badce0d4a06e90bf4c/model.onnx \
+  -o models/detectra-v3.onnx
+echo "1414b9aafaa01a644ed706224973f09b53a1388282104409862df9893b1b962b  models/detectra-v3.onnx" | sha256sum --check
+```
+
+Install the optional ONNX runtime dependency and configure:
+
+```bash
+pip install ".[onnx]"
+IMAGE_DETECTOR_BACKEND=detectra_onnx
+IMAGE_MODEL_PATH=./models/detectra-v3.onnx
+```
+
+The model is CPU-compatible; no CUDA or local GPU is required. Keep the model
+artifact out of Git and mount/provision it on the inference host. The model is
+for AI-generated image classification. It is **not** a face-swap detector,
+video model, manipulation-localisation model, or forensic proof of origin.
+
+## Threshold and interpretation
+
+The model card describes sigmoid(logit) as the AI-generated score and reports
+a 0.65 operating threshold in its extension pipeline. DeepTrace's existing
+`IMAGE_MIN_SCORE` setting is an abstention threshold and is not equivalent to
+a validated operating threshold. The adapter therefore uses the configured
+threshold only as a provisional decision boundary. Independent evaluation,
+threshold selection on validation data, calibration and cross-generator testing
+are required before a public production claim.
+
+Source: model card and artifact metadata at
+https://huggingface.co/TensorFold/detectra-v1
