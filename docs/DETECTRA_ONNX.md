@@ -50,3 +50,29 @@ are required before a public production claim.
 
 Source: model card and artifact metadata at
 https://huggingface.co/TensorFold/detectra-v1
+
+## Reproducible held-out evaluation
+
+After preparing a leakage-safe manifest with `split` values, install the ONNX
+extra and run the evaluator from the repository root:
+
+```bash
+pip install ".[onnx,dev]"
+python scripts/evaluate_detectra.py \
+  --manifest data/manifests/splits/image_manifest.csv \
+  --model models/detectra-v3.onnx \
+  --output reports/detectra-test-report.json \
+  --threshold 0.65
+```
+
+The script evaluates only rows marked `test`, validates that source groups do
+not cross splits, checks model input/output names, hashes the exact ONNX file,
+and writes the complete metric report as JSON. Labels accepted for this task
+are `real`/`authentic`/`genuine` and `fake`/`ai_generated`/`synthetic`.
+Do not label general edits or face swaps as AI-generated unless the dataset's
+ground truth explicitly defines that task.
+
+Use `--limit 8` only for a smoke test of the pipeline. Do not report metrics
+from a limited sample as model performance. Select the operating threshold on
+validation data, then evaluate once on the untouched test set. For cross-dataset
+claims, create and report a separate dataset-level holdout.
