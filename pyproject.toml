@@ -26,6 +26,7 @@ inference = [
   "transformers>=4.45,<5.0",
   "safetensors>=0.4",
 ]
+onnx = ["onnxruntime>=1.18,<2.0"]
 
 [tool.setuptools.packages.find]
 include = ["backend*"]

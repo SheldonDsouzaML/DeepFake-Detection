@@ -12,11 +12,14 @@ class Settings(BaseSettings):
 
     # Model loading is opt-in. The API remains lightweight until a reviewed
     # model ID and its exact class labels are configured on the inference host.
+    image_detector_backend: str = "transformers"
+    image_model_path: str | None = None
     image_model_id: str | None = None
     image_model_revision: str | None = None
     image_real_label: str = "real"
     image_manipulated_label: str = "fake"
     image_min_score: float = Field(default=0.55, ge=0, le=1)
+    detectra_threshold: float = Field(default=0.65, ge=0, le=1)
     image_device: int = -1
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
