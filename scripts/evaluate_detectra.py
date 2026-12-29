@@ -124,7 +124,12 @@ def main() -> int:
         }
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-        print(json.dumps({"sample_count": report.sample_count, "metrics": report.to_dict()}, indent=2))
+        print(
+            json.dumps(
+                {"sample_count": report.sample_count, "metrics": report.to_dict()},
+                indent=2,
+            )
+        )
         return 0
     except (OSError, ValueError, ManifestValidationError) as exc:
         print(f"Detectra evaluation failed: {exc}", file=sys.stderr)
