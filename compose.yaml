@@ -1,0 +1,18 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: deeptrace-ai-api:local
+    container_name: deeptrace-ai-api
+    ports:
+      - "${DEEPTRACE_API_PORT:-8000}:8000"
+    environment:
+      APP_NAME: ${APP_NAME:-DeepTrace AI}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-100}
+      MAX_VIDEO_SECONDS: ${MAX_VIDEO_SECONDS:-300}
+      VIDEO_SAMPLE_FPS: ${VIDEO_SAMPLE_FPS:-1}
+      VIDEO_MAX_FRAMES: ${VIDEO_MAX_FRAMES:-120}
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
