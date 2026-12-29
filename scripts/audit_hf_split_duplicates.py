@@ -10,13 +10,21 @@ from typing import Any
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Audit MD5 duplicates across frozen Hugging Face dataset splits without decoding images."
+        description="Audit MD5 duplicates across full and tiny Hugging Face dataset splits."
     )
     parser.add_argument("--dataset-id", default="naatee/genimage-subset-9")
-    parser.add_argument("--configs", default="default,tiny", help="Comma-separated configs to compare; default means the full dataset config.")
+    parser.add_argument(
+        "--configs",
+        default="default,tiny",
+        help="Comma-separated configs; 'default' selects the full dataset config.",
+    )
     parser.add_argument("--revision", default="435d4ba")
     parser.add_argument("--splits", default="train,validation,test")
-    parser.add_argument("--output", type=Path, default=Path("reports/genimage-split-duplicate-audit.json"))
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path("reports/genimage-split-duplicate-audit.json"),
+    )
     return parser.parse_args()
 
 
@@ -29,7 +37,7 @@ def main() -> int:
         config_names = [item.strip() for item in args.configs.split(",") if item.strip()]
         if len(split_names) < 2 or len(set(split_names)) != len(split_names):
             raise ValueError("--splits must contain at least two unique split names.")
-        if len(config_names) < 1 or len(set(config_names)) != len(config_names):
+        if not config_names or len(set(config_names)) != len(config_names):
             raise ValueError("--configs must contain unique config names.")
 
         md5_splits: dict[str, set[str]] = defaultdict(set)
@@ -39,42 +47,43 @@ def main() -> int:
         per_split_duplicate_rows: Counter[str] = Counter()
 
         for config_name in config_names:
-          for split in split_names:
-            dataset = load_dataset(
-                args.dataset_id,
-                name=None if config_name == "default" else config_name,
-                split=split,
-                streaming=True,
-                revision=args.revision,
-            )
-            split_key = f"{config_name}:{split}"
-            required = {"md5", "image_path"}
-            missing = required - set(dataset.features)
-            if missing:
-                raise ValueError(f"Split {split!r} is missing metadata columns: {sorted(missing)}")
-            # Project metadata columns only; image bytes are neither decoded nor requested.
-            metadata = dataset.select_columns(["md5", "image_path"])
-            seen_here: set[str] = set()
-            for row in metadata:
-                digest = str(row["md5"]).strip().casefold()
-                if not digest:
-                    continue
-                path = str(row.get("image_path", ""))
-                per_split_rows[split_key] += 1
-                md5_splits[digest].add(split_key)
-                if path:
-                    md5_paths[digest].add(path)
-                if digest in seen_here:
-                    per_split_duplicate_rows[split_key] += 1
-                else:
-                    seen_here.add(digest)
-                    per_split_unique[split_key] += 1
-            print(
-                f"Completed metadata scan for {split_key}: "
-                f"{per_split_rows[split_key]} rows, "
-                f"{per_split_duplicate_rows[split_key]} repeated MD5 rows within split.",
-                flush=True,
-            )
+            for split in split_names:
+                dataset = load_dataset(
+                    args.dataset_id,
+                    name=None if config_name == "default" else config_name,
+                    split=split,
+                    streaming=True,
+                    revision=args.revision,
+                )
+                split_key = f"{config_name}:{split}"
+                required = {"md5", "image_path"}
+                missing = required - set(dataset.features)
+                if missing:
+                    raise ValueError(
+                        f"Split {split_key!r} is missing metadata columns: {sorted(missing)}"
+                    )
+                metadata = dataset.select_columns(["md5", "image_path"])
+                seen_here: set[str] = set()
+                for row in metadata:
+                    digest = str(row["md5"]).strip().casefold()
+                    if not digest:
+                        continue
+                    path = str(row.get("image_path", ""))
+                    per_split_rows[split_key] += 1
+                    md5_splits[digest].add(split_key)
+                    if path:
+                        md5_paths[digest].add(path)
+                    if digest in seen_here:
+                        per_split_duplicate_rows[split_key] += 1
+                    else:
+                        seen_here.add(digest)
+                        per_split_unique[split_key] += 1
+                print(
+                    f"Completed metadata scan for {split_key}: "
+                    f"{per_split_rows[split_key]} rows, "
+                    f"{per_split_duplicate_rows[split_key]} repeated MD5 rows within split.",
+                    flush=True,
+                )
 
         cross_split = {
             digest: sorted(splits)
@@ -84,7 +93,7 @@ def main() -> int:
         pair_counts: Counter[str] = Counter()
         for splits in cross_split.values():
             for index, left in enumerate(splits):
-                for right in splits[index + 1:]:
+                for right in splits[index + 1 :]:
                     pair_counts[f"{left}__{right}"] += 1
 
         payload: dict[str, Any] = {
@@ -115,13 +124,18 @@ def main() -> int:
         }
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(payload, indent=2) + "\\n", encoding="utf-8")
-        print(json.dumps({
-            "split_rows": payload["split_rows"],
-            "within_split_duplicate_rows": payload["within_split_duplicate_rows"],
-            "cross_split_duplicate_hash_count": payload["cross_split_duplicate_hash_count"],
-            "cross_split_duplicate_counts_by_pair": payload["cross_split_duplicate_counts_by_pair"],
-            "output": str(args.output),
-        }, indent=2))
+        print(
+            json.dumps(
+                {
+                    "split_rows": payload["split_rows"],
+                    "within_split_duplicate_rows": payload["within_split_duplicate_rows"],
+                    "cross_split_duplicate_hash_count": payload["cross_split_duplicate_hash_count"],
+                    "cross_split_duplicate_counts_by_pair": payload["cross_split_duplicate_counts_by_pair"],
+                    "output": str(args.output),
+                },
+                indent=2,
+            )
+        )
         return 0
     except (OSError, ValueError, ImportError, RuntimeError) as exc:
         print(f"Split duplicate audit failed: {exc}", file=sys.stderr)
