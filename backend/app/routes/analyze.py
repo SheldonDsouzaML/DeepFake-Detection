@@ -44,7 +44,7 @@ async def analyze_image(file: UploadFile = File(...)):
 
     content = await read_limited(file)
     try:
-        width, height = validate_image(BytesIO(content))
+        validate_image(BytesIO(content))
         with Image.open(BytesIO(content)) as source:
             image = source.convert("RGB")
             image.load()
