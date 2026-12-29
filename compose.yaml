@@ -3,6 +3,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        INSTALL_INFERENCE: ${INSTALL_INFERENCE:-false}
+        INSTALL_ONNX: ${INSTALL_ONNX:-false}
     image: deeptrace-ai-api:local
     container_name: deeptrace-ai-api
     ports:
