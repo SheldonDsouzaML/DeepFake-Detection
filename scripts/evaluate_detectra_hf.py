@@ -36,6 +36,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--split", default="test")
     parser.add_argument("--image-column", default="image")
     parser.add_argument("--label-column", default="label")
+    parser.add_argument("--generator-column", default="generator")
+    parser.add_argument(
+        "--integer-label-map",
+        default=None,
+        help="Explicit mapping for integer labels, e.g. 0=real,1=fake.",
+    )
     parser.add_argument("--model", type=Path)
     parser.add_argument("--output", type=Path, default=Path("reports/detectra-hf-report.json"))
     parser.add_argument("--threshold", type=float, default=0.65)
@@ -51,14 +57,41 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def resolve_label(value: Any, feature: Any) -> int:
+def parse_integer_label_map(value: str | None) -> dict[int, int]:
+    if value is None:
+        return {}
+    mapping: dict[int, int] = {}
+    for item in value.split(","):
+        try:
+            raw_label, semantic_label = item.split("=", maxsplit=1)
+            numeric_label = int(raw_label.strip())
+        except ValueError as exc:
+            raise ValueError(
+                "--integer-label-map must look like 0=real,1=fake."
+            ) from exc
+        normalized = semantic_label.strip().casefold().replace("-", "_").replace(" ", "_")
+        if normalized not in LABELS:
+            raise ValueError(f"Unsupported mapped class name: {semantic_label!r}.")
+        if numeric_label in mapping:
+            raise ValueError(f"Duplicate integer label mapping: {numeric_label}.")
+        mapping[numeric_label] = LABELS[normalized]
+    if set(mapping.values()) != {0, 1}:
+        raise ValueError("Integer label mapping must explicitly include both authentic and AI classes.")
+    return mapping
+
+
+def resolve_label(value: Any, feature: Any, integer_map: dict[int, int] | None = None) -> int:
     if isinstance(value, (int, np.integer)) and not isinstance(value, bool):
         names = getattr(feature, "names", None)
-        if names is None or value < 0 or value >= len(names):
+        if names is not None and 0 <= value < len(names):
+            value = names[int(value)]
+        elif integer_map and int(value) in integer_map:
+            return integer_map[int(value)]
+        else:
             raise ValueError(
-                f"Integer label {value!r} cannot be mapped: label feature has no valid class names."
+                f"Integer label {value!r} cannot be mapped. Supply --integer-label-map "
+                "or use a ClassLabel feature with class names."
             )
-        value = names[int(value)]
     normalized = str(value).strip().casefold().replace("-", "_").replace(" ", "_")
     if normalized not in LABELS:
         raise ValueError(
@@ -69,14 +102,15 @@ def resolve_label(value: Any, feature: Any) -> int:
 
 def as_pil_image(value: Any) -> Image.Image:
     if isinstance(value, Image.Image):
-        return value
+        return value.copy()
     if isinstance(value, dict):
         image = value.get("image")
         if isinstance(image, Image.Image):
-            return image
+            return image.copy()
         raw = value.get("bytes")
         if raw:
             import io
+
             with Image.open(io.BytesIO(raw)) as decoded:
                 return decoded.copy()
         path = value.get("path")
@@ -85,7 +119,7 @@ def as_pil_image(value: Any) -> Image.Image:
                 return decoded.copy()
     raise ValueError(
         "The selected image column did not decode to a PIL image. "
-        "This repository may contain archive files rather than a streamable image column."
+        "Use a Hugging Face image feature backed by Parquet/WebDataset rather than raw archive files."
     )
 
 
@@ -97,9 +131,16 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def stream_examples(dataset: Any, image_column: str, label_column: str,
-                    max_per_class: int, shuffle_buffer: int, seed: int
-                    ) -> Iterator[tuple[Image.Image, int]]:
+def stream_examples(
+    dataset: Any,
+    image_column: str,
+    label_column: str,
+    generator_column: str,
+    integer_map: dict[int, int],
+    max_per_class: int,
+    shuffle_buffer: int,
+    seed: int,
+) -> Iterator[tuple[Image.Image, int, str]]:
     features = dataset.features
     if image_column not in features or label_column not in features:
         raise ValueError(
@@ -107,20 +148,22 @@ def stream_examples(dataset: Any, image_column: str, label_column: str,
             f"label={label_column!r}. Set --image-column/--label-column to match."
         )
     label_feature = features[label_column]
+    has_generator = generator_column in features
     stream = dataset
     if shuffle_buffer > 1:
         stream = stream.shuffle(seed=seed, buffer_size=shuffle_buffer)
 
     counts: Counter[int] = Counter()
     for row in stream:
-        label = resolve_label(row[label_column], label_feature)
+        label = resolve_label(row[label_column], label_feature, integer_map)
         if max_per_class and counts[label] >= max_per_class:
             if counts[0] >= max_per_class and counts[1] >= max_per_class:
                 break
             continue
         image = as_pil_image(row[image_column])
+        generator = str(row.get(generator_column, "unknown")) if has_generator else "unknown"
         counts[label] += 1
-        yield image, label
+        yield image, label, generator
         if max_per_class and counts[0] >= max_per_class and counts[1] >= max_per_class:
             break
 
@@ -134,6 +177,7 @@ def main() -> int:
             raise ValueError("--max-per-class cannot be negative.")
         if args.shuffle_buffer < 1:
             raise ValueError("--shuffle-buffer must be at least 1.")
+        integer_map = parse_integer_label_map(args.integer_label_map)
 
         try:
             from datasets import load_dataset
@@ -151,6 +195,7 @@ def main() -> int:
         features = dataset.features
         print(json.dumps({
             "dataset_id": args.dataset_id,
+            "config": args.config,
             "split": args.split,
             "columns": list(features),
             "features": {key: str(value) for key, value in features.items()},
@@ -167,15 +212,26 @@ def main() -> int:
             str(args.model), providers=["CPUExecutionProvider"]
         )
         inputs, outputs = session.get_inputs(), session.get_outputs()
-        if (len(inputs) != 1 or len(outputs) != 1
-                or inputs[0].name != "pixel_values" or outputs[0].name != "logit"):
+        if (
+            len(inputs) != 1
+            or len(outputs) != 1
+            or inputs[0].name != "pixel_values"
+            or outputs[0].name != "logit"
+        ):
             raise ValueError("Unexpected ONNX signature; expected pixel_values -> logit.")
 
         labels: list[int] = []
         scores: list[float] = []
-        for image, label in stream_examples(
-            dataset, args.image_column, args.label_column,
-            args.max_per_class, args.shuffle_buffer, args.seed,
+        generator_counts: Counter[str] = Counter()
+        for image, label, generator in stream_examples(
+            dataset,
+            args.image_column,
+            args.label_column,
+            args.generator_column,
+            integer_map,
+            args.max_per_class,
+            args.shuffle_buffer,
+            args.seed,
         ):
             image = ImageOps.exif_transpose(image.convert("RGB"))
             tensor = preprocess_image(image)
@@ -188,6 +244,7 @@ def main() -> int:
             score = float(1.0 / (1.0 + np.exp(-np.clip(float(raw[0]), -80.0, 80.0))))
             labels.append(label)
             scores.append(score)
+            generator_counts[f"{generator}:{'ai_generated' if label else 'authentic'}"] += 1
 
         report = evaluate_binary_scores(labels, scores, threshold=args.threshold)
         payload = {
@@ -199,7 +256,11 @@ def main() -> int:
             "split": args.split,
             "streaming": True,
             "sample_count": report.sample_count,
-            "class_counts": {"authentic": report.negative_count, "ai_generated": report.positive_count},
+            "class_counts": {
+                "authentic": report.negative_count,
+                "ai_generated": report.positive_count,
+            },
+            "generator_class_counts": dict(sorted(generator_counts.items())),
             "max_per_class": args.max_per_class,
             "shuffle_buffer": args.shuffle_buffer,
             "seed": args.seed,
@@ -207,10 +268,11 @@ def main() -> int:
             "score_semantics": "sigmoid(logit): AI-generated model score; not calibrated",
             "metrics": report.to_dict(),
             "limitations": [
-                "This is an evaluation of the selected remote split, not a proof of generalisation.",
+                "This report evaluates only the selected remote split.",
                 "A capped run is a sampled benchmark, not a full-split result.",
                 "Streaming shuffle uses a finite buffer and is not a global random permutation.",
-                "Source-group leakage cannot be ruled out unless the dataset exposes and validates source identifiers.",
+                "Source-group leakage cannot be ruled out unless source identifiers are audited across splits.",
+                "Dataset-specific format, compression and resolution biases may affect results.",
                 "Threshold selection must use validation data, not the test split.",
             ],
         }
