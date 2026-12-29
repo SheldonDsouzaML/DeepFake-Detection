@@ -1,5 +1,8 @@
-# Portable CPU-first runtime. GPU acceleration will be an optional profile later.
+# Portable CPU-first API runtime. ML dependencies are opt-in so local API
+# development does not download PyTorch or model-serving packages.
 FROM python:3.11-slim
+
+ARG INSTALL_INFERENCE=false
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -16,7 +19,7 @@ COPY pyproject.toml README.md ./
 COPY backend ./backend
 
 RUN python -m pip install --upgrade pip \
-    && pip install .
+    && if [ "$INSTALL_INFERENCE" = "true" ]; then pip install ".[inference]"; else pip install .; fi
 
 RUN useradd --create-home --uid 10001 appuser \
     && mkdir -p /app/data \
