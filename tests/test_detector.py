@@ -26,10 +26,12 @@ def test_detector_maps_explicit_manipulated_label(monkeypatch):
         "backend.app.services.detector.settings.image_real_label",
         "real",
     )
-    predictor = lambda image, top_k=None: [  # noqa: E731
-        {"label": "real", "score": 0.12},
-        {"label": "fake", "score": 0.88},
-    ]
+
+    def predictor(image, top_k=None):
+        return [
+            {"label": "real", "score": 0.12},
+            {"label": "fake", "score": 0.88},
+        ]
 
     result = PretrainedImageDetector(predictor=predictor).predict_image(
         Image.new("RGB", (32, 32))
@@ -46,9 +48,9 @@ def test_detector_does_not_guess_unknown_labels(monkeypatch):
         "backend.app.services.detector.settings.image_model_id",
         "example/unknown-label-detector",
     )
-    predictor = lambda image, top_k=None: [  # noqa: E731
-        {"label": "synthetic_content", "score": 0.91}
-    ]
+
+    def predictor(image, top_k=None):
+        return [{"label": "synthetic_content", "score": 0.91}]
 
     result = PretrainedImageDetector(predictor=predictor).predict_image(
         Image.new("RGB", (32, 32))
