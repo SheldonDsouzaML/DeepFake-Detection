@@ -27,6 +27,7 @@ inference = [
   "safetensors>=0.4",
 ]
 onnx = ["onnxruntime>=1.18,<2.0"]
+huggingface = ["datasets>=3.0,<5.0"]
 
 [tool.setuptools.packages.find]
 include = ["backend*"]
