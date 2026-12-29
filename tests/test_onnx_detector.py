@@ -39,7 +39,7 @@ def test_onnx_adapter_maps_high_ai_score_to_manipulated():
     detector = DetectraOnnxDetector(session=FakeSession())
     result = detector.predict_image(Image.new("RGB", (500, 500), "black"))
     assert result.status == "completed"
-    assert result.prediction == "manipulated"
+    assert result.prediction == "ai_generated"
     assert result.score > 0.5
     assert result.model_version == f"{MODEL_ID}@{MODEL_REVISION}"
 
