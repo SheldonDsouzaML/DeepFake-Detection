@@ -24,3 +24,11 @@ def test_too_small_image_is_rejected():
     buffer.seek(0)
     with pytest.raises(MediaValidationError, match="too small"):
         validate_image(buffer)
+
+
+def test_image_format_is_checked_from_content_not_extension():
+    buffer = BytesIO()
+    Image.new("RGB", (64, 64)).save(buffer, format="BMP")
+    buffer.seek(0)
+    with pytest.raises(MediaValidationError, match="content must be"):
+        validate_image(buffer)
