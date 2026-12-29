@@ -13,7 +13,7 @@ def parse_args() -> argparse.Namespace:
         description="Audit MD5 duplicates across frozen Hugging Face dataset splits without decoding images."
     )
     parser.add_argument("--dataset-id", default="naatee/genimage-subset-9")
-    parser.add_argument("--config", default=None)
+    parser.add_argument("--configs", default="default,tiny", help="Comma-separated configs to compare; default means the full dataset config.")
     parser.add_argument("--revision", default="435d4ba")
     parser.add_argument("--splits", default="train,validation,test")
     parser.add_argument("--output", type=Path, default=Path("reports/genimage-split-duplicate-audit.json"))
@@ -26,8 +26,11 @@ def main() -> int:
         from datasets import load_dataset
 
         split_names = [item.strip() for item in args.splits.split(",") if item.strip()]
+        config_names = [item.strip() for item in args.configs.split(",") if item.strip()]
         if len(split_names) < 2 or len(set(split_names)) != len(split_names):
             raise ValueError("--splits must contain at least two unique split names.")
+        if len(config_names) < 1 or len(set(config_names)) != len(config_names):
+            raise ValueError("--configs must contain unique config names.")
 
         md5_splits: dict[str, set[str]] = defaultdict(set)
         md5_paths: dict[str, set[str]] = defaultdict(set)
@@ -35,14 +38,16 @@ def main() -> int:
         per_split_unique: Counter[str] = Counter()
         per_split_duplicate_rows: Counter[str] = Counter()
 
-        for split in split_names:
+        for config_name in config_names:
+          for split in split_names:
             dataset = load_dataset(
                 args.dataset_id,
-                name=args.config,
+                name=None if config_name == "default" else config_name,
                 split=split,
                 streaming=True,
                 revision=args.revision,
             )
+            split_key = f"{config_name}:{split}"
             required = {"md5", "image_path"}
             missing = required - set(dataset.features)
             if missing:
@@ -55,19 +60,19 @@ def main() -> int:
                 if not digest:
                     continue
                 path = str(row.get("image_path", ""))
-                per_split_rows[split] += 1
-                md5_splits[digest].add(split)
+                per_split_rows[split_key] += 1
+                md5_splits[digest].add(split_key)
                 if path:
                     md5_paths[digest].add(path)
                 if digest in seen_here:
-                    per_split_duplicate_rows[split] += 1
+                    per_split_duplicate_rows[split_key] += 1
                 else:
                     seen_here.add(digest)
-                    per_split_unique[split] += 1
+                    per_split_unique[split_key] += 1
             print(
-                f"Completed metadata scan for {split}: "
-                f"{per_split_rows[split]} rows, "
-                f"{per_split_duplicate_rows[split]} repeated MD5 rows within split.",
+                f"Completed metadata scan for {split_key}: "
+                f"{per_split_rows[split_key]} rows, "
+                f"{per_split_duplicate_rows[split_key]} repeated MD5 rows within split.",
                 flush=True,
             )
 
@@ -84,7 +89,7 @@ def main() -> int:
 
         payload: dict[str, Any] = {
             "dataset_id": args.dataset_id,
-            "dataset_config": args.config,
+            "dataset_configs": config_names,
             "dataset_revision": args.revision,
             "hash_algorithm": "MD5 as supplied by dataset metadata (byte-identical file check)",
             "metadata_only": True,
