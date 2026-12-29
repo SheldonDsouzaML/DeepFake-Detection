@@ -87,3 +87,29 @@ counts are included in the report when a generator column is available.
   strict leakage-free claim.
 - Results apply only to AI-generated image classification. They do not
   establish face-swap or video deepfake detection performance.
+
+
+## Validation-only threshold sweep
+
+Use the validation split to compare candidate operating thresholds. The option is
+intentionally rejected for test splits so threshold selection cannot silently
+leak test information:
+
+```bash
+python scripts/evaluate_detectra_hf.py \\
+  --dataset-id naatee/genimage-subset-9 \\
+  --config tiny \\
+  --split validation \\
+  --integer-label-map 0=real,1=fake \\
+  --model models/detectra-v3.onnx \\
+  --max-per-class 100 \\
+  --threshold-sweep \\
+  --output reports/genimage-tiny-validation-sweep.json
+```
+
+The report retains the configured-threshold metrics and adds metrics for each
+candidate threshold. The selected validation threshold maximizes balanced
+accuracy, then minimizes false-positive rate, then maximizes precision. This
+selection is exploratory when using the tiny config and must be frozen before
+any later, independent test evaluation. The sigmoid score is not calibrated;
+a selected threshold is an operating point, not a probability calibration.
