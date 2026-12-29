@@ -28,6 +28,18 @@ uvicorn backend.app.main:app --reload
 
 Open http://127.0.0.1:8000/docs.
 
+## Docker quick start (recommended)
+
+Docker provides a consistent CPU-first environment across Windows, macOS and Linux. Install Docker Desktop (Windows/macOS) or Docker Engine plus the Compose plugin (Linux), then run:
+
+```bash
+docker compose up --build
+```
+
+Open http://localhost:8000/docs. Stop with `docker compose down`. See [Docker setup](docs/DOCKER_SETUP.md) for configuration and troubleshooting.
+
+The Docker image currently runs the API in CPU mode. GPU acceleration is optional future work; no GPU is required for the application foundation. The API validates media but does not yet make trained authenticity predictions.
+
 ## Research datasets
 
 Review terms, access restrictions and privacy requirements before use:
