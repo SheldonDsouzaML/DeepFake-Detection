@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from backend.app.services.evaluation import evaluate_binary_scores
 from scripts.evaluate_detectra_hf import parse_integer_label_map, resolve_label
 
 
@@ -39,3 +40,16 @@ def test_integer_label_requires_class_names_or_explicit_mapping():
 def test_integer_map_must_cover_both_classes():
     with pytest.raises(ValueError, match="both authentic and AI"):
         parse_integer_label_map("0=real")
+
+
+def test_threshold_sweep_reports_candidate_metrics_and_best_threshold():
+    labels = [0, 0, 1, 1]
+    scores = [0.1, 0.4, 0.6, 0.9]
+    reports = [evaluate_binary_scores(labels, scores, threshold=value).to_dict()
+               for value in (0.3, 0.5, 0.7)]
+    best = max(reports, key=lambda item: (
+        item["balanced_accuracy"], -item["false_positive_rate"], item["precision"]
+    ))
+    assert len(reports) == 3
+    assert best["threshold"] == 0.5
+    assert best["balanced_accuracy"] == 1.0

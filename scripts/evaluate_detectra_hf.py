@@ -47,6 +47,16 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output", type=Path, default=Path("reports/detectra-hf-report.json"))
     parser.add_argument("--threshold", type=float, default=0.65)
     parser.add_argument(
+        "--threshold-sweep",
+        action="store_true",
+        help="Evaluate candidate thresholds on validation only; never use this option on test.",
+    )
+    parser.add_argument(
+        "--thresholds",
+        default="0.10,0.20,0.30,0.40,0.50,0.60,0.65,0.70,0.80,0.90",
+        help="Comma-separated candidate thresholds for --threshold-sweep.",
+    )
+    parser.add_argument(
         "--max-per-class",
         type=int,
         default=100,
@@ -174,6 +184,11 @@ def main() -> int:
     try:
         if not 0 <= args.threshold <= 1:
             raise ValueError("--threshold must be between 0 and 1.")
+        if args.threshold_sweep and args.split.casefold() not in {"validation", "valid", "val"}:
+            raise ValueError("--threshold-sweep is restricted to the validation split; never tune on test.")
+        thresholds = sorted({float(item.strip()) for item in args.thresholds.split(",") if item.strip()})
+        if args.threshold_sweep and (not thresholds or any(not 0 <= item <= 1 for item in thresholds)):
+            raise ValueError("--thresholds must contain comma-separated values between 0 and 1.")
         if args.max_per_class < 0:
             raise ValueError("--max-per-class cannot be negative.")
         if args.shuffle_buffer < 1:
@@ -249,6 +264,19 @@ def main() -> int:
             generator_counts[f"{generator}:{'ai_generated' if label else 'authentic'}"] += 1
 
         report = evaluate_binary_scores(labels, scores, threshold=args.threshold)
+        threshold_sweep = []
+        selected_threshold = None
+        if args.threshold_sweep:
+            for candidate in thresholds:
+                candidate_report = evaluate_binary_scores(labels, scores, threshold=candidate)
+                threshold_sweep.append(candidate_report.to_dict())
+            # Prefer balanced accuracy, then lower false-positive rate, then higher precision.
+            best = max(
+                threshold_sweep,
+                key=lambda item: (item["balanced_accuracy"], -item["false_positive_rate"], item["precision"]),
+            )
+            selected_threshold = best["threshold"]
+
         payload = {
             "model_id": MODEL_ID,
             "model_revision": MODEL_REVISION,
@@ -269,6 +297,12 @@ def main() -> int:
             "threshold": args.threshold,
             "score_semantics": "sigmoid(logit): AI-generated model score; not calibrated",
             "metrics": report.to_dict(),
+            "threshold_sweep": threshold_sweep if args.threshold_sweep else None,
+            "validation_selected_threshold": selected_threshold,
+            "threshold_selection_rule": (
+                "max balanced accuracy, then min false-positive rate, then max precision; validation only"
+                if args.threshold_sweep else None
+            ),
             "limitations": [
                 "This report evaluates only the selected remote split.",
                 "A capped run is a sampled benchmark, not a full-split result.",
@@ -280,7 +314,12 @@ def main() -> int:
         }
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-        print(json.dumps({"sample_count": report.sample_count, "metrics": report.to_dict()}, indent=2))
+        print(json.dumps({
+            "sample_count": report.sample_count,
+            "metrics": report.to_dict(),
+            "threshold_sweep": threshold_sweep,
+            "validation_selected_threshold": selected_threshold,
+        }, indent=2))
         return 0
     except (OSError, ValueError, ImportError, RuntimeError) as exc:
         print(f"Hugging Face Detectra evaluation failed: {exc}", file=sys.stderr)
