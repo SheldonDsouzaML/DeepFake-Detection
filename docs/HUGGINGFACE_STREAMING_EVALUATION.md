@@ -113,3 +113,76 @@ accuracy, then minimizes false-positive rate, then maximizes precision. This
 selection is exploratory when using the tiny config and must be frozen before
 any later, independent test evaluation. The sigmoid score is not calibrated;
 a selected threshold is an operating point, not a probability calibration.
+
+
+## Full benchmark and split-integrity audit
+
+The full configuration is approximately 192,000 images (19,200 validation and
+57,600 test according to the dataset card). Pin the dataset revision so later
+dataset updates cannot silently change the benchmark. The evaluator reports
+per-generator metrics against the shared authentic pool, plus format and
+resolution class counts. These subgroup results are descriptive of this
+dataset, not evidence of generalisation to every source.
+
+First audit exact-file MD5 overlap across the full and tiny configurations.
+The audit projects only metadata columns and does not decode image bytes:
+
+```bash
+python scripts/audit_hf_split_duplicates.py \
+  --dataset-id naatee/genimage-subset-9 \
+  --configs default,tiny \
+  --revision 435d4ba \
+  --output reports/genimage-split-duplicate-audit.json
+```
+
+This identifies whether earlier tiny-config samples overlap the full
+validation/test splits. It checks exact-byte MD5 duplicates only, not
+near-duplicates created by resizing, cropping, or recompression.
+
+Run the complete validation split and sweep a fine threshold grid:
+
+```bash
+THRESHOLDS=$(python -c 'print(",".join(f"{i/100:.2f}" for i in range(1, 100)))')
+python scripts/evaluate_detectra_hf.py \
+  --dataset-id naatee/genimage-subset-9 \
+  --dataset-revision 435d4ba \
+  --split validation \
+  --integer-label-map 0=real,1=fake \
+  --model models/detectra-v3.onnx \
+  --max-per-class 0 \
+  --shuffle-buffer 1000 \
+  --threshold-sweep \
+  --thresholds "$THRESHOLDS" \
+  --output reports/genimage-full-validation.json
+```
+
+Review the validation report, choose an operating threshold according to the
+required false-positive/recall trade-off, and freeze it before running test.
+Do not use the test split to change the threshold.
+
+Only after recording the chosen threshold, run the complete test split once:
+
+```bash
+python scripts/evaluate_detectra_hf.py \
+  --dataset-id naatee/genimage-subset-9 \
+  --dataset-revision 435d4ba \
+  --split test \
+  --integer-label-map 0=real,1=fake \
+  --model models/detectra-v3.onnx \
+  --max-per-class 0 \
+  --shuffle-buffer 1000 \
+  --threshold 0.65 \
+  --output reports/genimage-full-test.json
+```
+
+Replace 0.65 only with the threshold frozen from the full validation report.
+The earlier tiny test run means the full test must not be described as
+strictly untouched if the duplicate audit finds overlap. The full dataset is
+large and CPU inference may take many hours; ensure stable power, network, and
+disk space before starting. Streaming avoids a full local image copy but still
+transfers the evaluated image data.
+
+The dataset card reports an important confound: authentic examples are JPEG
+while generated examples are PNG. A high score on this benchmark can partly
+reflect file-format or compression cues. Report this limitation prominently
+and do not treat this dataset alone as proof of robust real-world detection.

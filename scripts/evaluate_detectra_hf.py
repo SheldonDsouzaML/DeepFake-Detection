@@ -34,6 +34,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--dataset-id", required=True)
     parser.add_argument("--config", default=None)
+    parser.add_argument("--dataset-revision", default="435d4ba", help="Pinned Hugging Face dataset revision.")
     parser.add_argument("--split", default="test")
     parser.add_argument("--image-column", default="image")
     parser.add_argument("--label-column", default="label")
@@ -151,7 +152,7 @@ def stream_examples(
     max_per_class: int,
     shuffle_buffer: int,
     seed: int,
-) -> Iterator[tuple[Image.Image, int, str]]:
+) -> Iterator[tuple[Image.Image, int, str, dict[str, Any]]]:
     features = dataset.features
     if image_column not in features or label_column not in features:
         raise ValueError(
@@ -174,7 +175,8 @@ def stream_examples(
         image = as_pil_image(row[image_column])
         generator = str(row.get(generator_column, "unknown")) if has_generator else "unknown"
         counts[label] += 1
-        yield image, label, generator
+        metadata = {key: row.get(key) for key in ("format", "width", "height", "family", "jpeg_qf", "md5", "image_path") if key in row}
+        yield image, label, generator, metadata
         if max_per_class and counts[0] >= max_per_class and counts[1] >= max_per_class:
             break
 
@@ -208,6 +210,7 @@ def main() -> int:
             name=args.config,
             split=args.split,
             streaming=True,
+            revision=args.dataset_revision,
         )
         features = dataset.features
         print(json.dumps({
@@ -240,7 +243,10 @@ def main() -> int:
         labels: list[int] = []
         scores: list[float] = []
         generator_counts: Counter[str] = Counter()
-        for image, label, generator in stream_examples(
+        generators: list[str] = []
+        format_counts: Counter[str] = Counter()
+        resolution_counts: Counter[str] = Counter()
+        for image, label, generator, metadata in stream_examples(
             dataset,
             args.image_column,
             args.label_column,
@@ -261,9 +267,39 @@ def main() -> int:
             score = float(1.0 / (1.0 + np.exp(-np.clip(float(raw[0]), -80.0, 80.0))))
             labels.append(label)
             scores.append(score)
+            generators.append(generator)
             generator_counts[f"{generator}:{'ai_generated' if label else 'authentic'}"] += 1
+            image_format = str(metadata.get("format") or "unknown").upper()
+            format_counts[f"{image_format}:{'ai_generated' if label else 'authentic'}"] += 1
+            width, height = metadata.get("width"), metadata.get("height")
+            if isinstance(width, (int, np.integer)) and isinstance(height, (int, np.integer)):
+                longest_edge = max(int(width), int(height))
+                if longest_edge < 256:
+                    resolution_bin = "<256"
+                elif longest_edge < 512:
+                    resolution_bin = "256-511"
+                elif longest_edge < 1024:
+                    resolution_bin = "512-1023"
+                else:
+                    resolution_bin = ">=1024"
+            else:
+                resolution_bin = "unknown"
+            resolution_counts[f"{resolution_bin}:{'ai_generated' if label else 'authentic'}"] += 1
 
         report = evaluate_binary_scores(labels, scores, threshold=args.threshold)
+        per_generator_metrics = {}
+        for generator in sorted({name for name, label in zip(generators, labels) if label == 1}):
+            group_labels = [
+                label for label, source in zip(labels, generators)
+                if label == 0 or (label == 1 and source == generator)
+            ]
+            group_scores = [
+                score for label, source, score in zip(labels, generators, scores)
+                if label == 0 or (label == 1 and source == generator)
+            ]
+            per_generator_metrics[generator] = evaluate_binary_scores(
+                group_labels, group_scores, threshold=args.threshold
+            ).to_dict()
         threshold_sweep = []
         selected_threshold = None
         if args.threshold_sweep:
@@ -283,6 +319,7 @@ def main() -> int:
             "model_sha256": sha256_file(args.model),
             "dataset_id": args.dataset_id,
             "dataset_config": args.config,
+            "dataset_revision": args.dataset_revision,
             "split": args.split,
             "streaming": True,
             "sample_count": report.sample_count,
@@ -291,6 +328,9 @@ def main() -> int:
                 "ai_generated": report.positive_count,
             },
             "generator_class_counts": dict(sorted(generator_counts.items())),
+            "per_generator_metrics_vs_shared_authentic_pool": per_generator_metrics,
+            "format_class_counts": dict(sorted(format_counts.items())),
+            "resolution_class_counts": dict(sorted(resolution_counts.items())),
             "max_per_class": args.max_per_class,
             "shuffle_buffer": args.shuffle_buffer,
             "seed": args.seed,
@@ -308,7 +348,8 @@ def main() -> int:
                 "A capped run is a sampled benchmark, not a full-split result.",
                 "Streaming shuffle uses a finite buffer and is not a global random permutation.",
                 "Source-group leakage cannot be ruled out unless source identifiers are audited across splits.",
-                "Dataset-specific format, compression and resolution biases may affect results.",
+                "Dataset-specific format, compression and resolution biases may affect results; inspect format_class_counts and resolution_class_counts.",
+                "Per-generator metrics compare each generated-image subset against the shared authentic pool and are dataset-specific.",
                 "Threshold selection must use validation data, not the test split.",
             ],
         }
