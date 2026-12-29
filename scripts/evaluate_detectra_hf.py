@@ -77,7 +77,8 @@ def as_pil_image(value: Any) -> Image.Image:
         raw = value.get("bytes")
         if raw:
             import io
-            with Image.open(io.BytesIO(raw)) as decoded:\n                return decoded.copy()
+            with Image.open(io.BytesIO(raw)) as decoded:
+                return decoded.copy()
         path = value.get("path")
         if path:
             with Image.open(path) as decoded:\n                return decoded.copy()
