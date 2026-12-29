@@ -23,6 +23,12 @@ function Icon({ name, size = 18 }) {
   return <svg {...common}>{paths[name] || paths.scan}</svg>;
 }
 
+function isSupportedFile(candidate, type) {
+  const extension = candidate.name.split(".").pop()?.toLowerCase();
+  const allowedExtensions = type === "image" ? ["jpg", "jpeg", "png", "webp"] : ["mp4", "mov", "avi", "mkv"];
+  return ACCEPTED[type].includes(candidate.type) || allowedExtensions.includes(extension);
+}
+
 function formatBytes(bytes) {
   return bytes >= 1024 * 1024 ? (bytes / 1024 / 1024).toFixed(1) + " MB" : (bytes / 1024).toFixed(0) + " KB";
 }
@@ -68,7 +74,7 @@ export default function App() {
     setError("");
     setResult(null);
     if (!candidate) return;
-    const validType = ACCEPTED[mode].includes(candidate.type);
+    const validType = isSupportedFile(candidate, mode);
     if (!validType) {
       setFile(null);
       setError(mode === "image" ? "Choose a JPG, PNG or WEBP image." : "Choose an MP4, MOV, AVI or MKV video.");
