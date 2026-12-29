@@ -184,7 +184,8 @@ def main() -> int:
             from datasets import load_dataset
         except ImportError as exc:
             raise ImportError(
-                'Install the optional dependency with: pip install ".[huggingface]"'
+                'Could not import Hugging Face Datasets. Confirm the [huggingface] extra is installed. '
+                f'Underlying import error: {exc}'
             ) from exc
 
         dataset = load_dataset(
