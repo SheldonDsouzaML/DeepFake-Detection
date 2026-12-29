@@ -1,6 +1,9 @@
 name: Detectra ONNX model smoke test
 
 on:
+  push:
+    branches:
+      - feature/onnx-image-detector
   pull_request:
     branches:
       - feature/api-hardening
