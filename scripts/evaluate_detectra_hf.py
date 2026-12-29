@@ -77,10 +77,10 @@ def as_pil_image(value: Any) -> Image.Image:
         raw = value.get("bytes")
         if raw:
             import io
-            return Image.open(io.BytesIO(raw))
+            with Image.open(io.BytesIO(raw)) as decoded:\n                return decoded.copy()
         path = value.get("path")
         if path:
-            return Image.open(path)
+            with Image.open(path) as decoded:\n                return decoded.copy()
     raise ValueError(
         "The selected image column did not decode to a PIL image. "
         "This repository may contain archive files rather than a streamable image column."
