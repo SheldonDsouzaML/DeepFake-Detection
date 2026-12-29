@@ -13,6 +13,7 @@ services:
       MAX_VIDEO_SECONDS: ${MAX_VIDEO_SECONDS:-300}
       VIDEO_SAMPLE_FPS: ${VIDEO_SAMPLE_FPS:-1}
       VIDEO_MAX_FRAMES: ${VIDEO_MAX_FRAMES:-120}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
     volumes:
       - ./data:/app/data
     restart: unless-stopped

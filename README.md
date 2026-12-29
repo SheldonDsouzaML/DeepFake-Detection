@@ -52,7 +52,11 @@ docker build --build-arg INSTALL_INFERENCE=true -t deeptrace-ai-inference .
 
 A model ID and its exact output-label mapping must also be configured on the inference host. Do not enable an unreviewed checkpoint.
 
-## Web application\n\nA responsive React + Vite interface is included in `frontend/`. For local development and Docker instructions, see [Web application setup](docs/WEB_APPLICATION.md). The interface connects to the API and clearly reports when a detector is not configured.\n\n## Research datasets
+## Web application
+
+A responsive React + Vite interface is included in `frontend/`. For local development and Docker instructions, see [Web application setup](docs/WEB_APPLICATION.md). The interface connects to the API and clearly reports when a detector is not configured.
+
+## Research datasets
 
 Review terms, access restrictions and privacy requirements before use:
 
