@@ -18,6 +18,7 @@ from backend.app.services.media import (
 )
 
 router = APIRouter(prefix="/api/v1/analyze", tags=["analysis"])
+REQUIRED_UPLOAD = File(...)
 
 
 async def read_limited(file: UploadFile) -> bytes:
@@ -34,7 +35,7 @@ async def read_limited(file: UploadFile) -> bytes:
 
 
 @router.post("/image", response_model=AnalysisResponse)
-async def analyze_image(file: UploadFile = File(...)):
+async def analyze_image(file: UploadFile = REQUIRED_UPLOAD):
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in IMAGE_EXTENSIONS:
         raise HTTPException(
@@ -73,7 +74,7 @@ async def analyze_image(file: UploadFile = File(...)):
 
 
 @router.post("/video", response_model=AnalysisResponse)
-async def analyze_video(file: UploadFile = File(...)):
+async def analyze_video(file: UploadFile = REQUIRED_UPLOAD):
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in VIDEO_EXTENSIONS:
         raise HTTPException(
