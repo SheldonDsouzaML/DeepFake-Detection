@@ -25,7 +25,6 @@ LABELS = {
     "fake": 1,
     "ai_generated": 1,
     "synthetic": 1,
-    "manipulated": 1,
 }
 
 
@@ -37,7 +36,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--model", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--threshold", type=float, default=0.65)
-    parser.add_argument("--limit", type=int, default=0, help="Optional smoke-test limit; 0 uses all rows.")
+    parser.add_argument(
+        "--limit", type=int, default=0,
+        help="Optional smoke-test limit; 0 uses all rows.",
+    )
     return parser.parse_args()
 
 
@@ -82,7 +84,9 @@ def main() -> int:
         for row in rows:
             label = row["label"].strip().casefold()
             if label not in LABELS:
-                raise ValueError(f"Unsupported label {row['label']!r} for sample {row['sample_id']}.")
+                raise ValueError(
+                f"Unsupported label {row['label']!r} for sample {row['sample_id']}."
+            )
             image_path = Path(row["path"])
             if not image_path.is_absolute():
                 image_path = root / image_path
@@ -119,7 +123,7 @@ def main() -> int:
             ],
         }
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(payload, indent=2) + "\\n", encoding="utf-8")
+        args.output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         print(json.dumps({"sample_count": report.sample_count, "metrics": report.to_dict()}, indent=2))
         return 0
     except (OSError, ValueError, ManifestValidationError) as exc:
