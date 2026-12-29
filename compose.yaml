@@ -16,3 +16,15 @@ services:
     volumes:
       - ./data:/app/data
     restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: deeptrace-ai-web:local
+    container_name: deeptrace-ai-web
+    ports:
+      - "${DEEPTRACE_WEB_PORT:-5173}:80"
+    depends_on:
+      - api
+    restart: unless-stopped
