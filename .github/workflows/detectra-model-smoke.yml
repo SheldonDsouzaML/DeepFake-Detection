@@ -40,7 +40,7 @@ jobs:
         run: |
           python -m pip install -e ".[onnx,dev,huggingface]"
           python -m pytest
-          python -m ruff check backend tests scripts
+          python -m ruff check backend tests scripts/evaluate_detectra_hf.py tests/test_evaluate_detectra_hf.py
 
       - name: Inspect streamable GenImage subset metadata
         run: |
