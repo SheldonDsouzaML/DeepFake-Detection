@@ -20,10 +20,12 @@ COPY pyproject.toml README.md ./
 COPY backend ./backend
 
 RUN python -m pip install --upgrade pip \
-    && if [ "$INSTALL_INFERENCE" = "true" ]; then pip install ".[inference]"; else pip install .; fi
+    && pip install . \
+    && if [ "$INSTALL_INFERENCE" = "true" ]; then pip install ".[inference]"; fi \
+    && if [ "$INSTALL_ONNX" = "true" ]; then pip install ".[onnx]"; fi
 
 RUN useradd --create-home --uid 10001 appuser \
-    && mkdir -p /app/data \
+    && mkdir -p /app/data /app/models \
     && chown -R appuser:appuser /app
 
 USER appuser
